@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/robfig/cron/v3"
 	tele "gopkg.in/telebot.v3"
 
 	"tg-expense-bot/internal/db/generated"
@@ -133,6 +134,56 @@ func (h *BotHandler) HandleText(c tele.Context) error {
 				continue
 			}
 
+			if result.Action == "set_budget" {
+				if result.BudgetLimit == nil {
+					c.Bot().Send(chat, "❌ Không nhận diện được số tiền ngân sách.")
+					continue
+				}
+				_, err := h.Queries.UpdateUserBudget(bgCtx, generated.UpdateUserBudgetParams{
+					TelegramID:         chat.ID,
+					MonthlyBudgetLimit: sql.NullInt64{Int64: *result.BudgetLimit, Valid: true},
+					AlertThresholds:    []int32{80, 100},
+				})
+				if err != nil {
+					slog.Error("DB Update Budget Error", "err", err)
+					c.Bot().Send(chat, "❌ Lỗi khi thiết lập ngân sách.")
+					continue
+				}
+				c.Bot().Send(chat, fmt.Sprintf("✅ **Đã đặt ngân sách thành công:** %d", *result.BudgetLimit))
+				continue
+			}
+
+			if result.Action == "create_recurring" {
+				if result.CronExpression == nil {
+					c.Bot().Send(chat, "❌ Không nhận diện được lịch lặp lại (cron).")
+					continue
+				}
+				schedule, err := cron.ParseStandard(*result.CronExpression)
+				nextRun := time.Now()
+				if err == nil {
+					nextRun = schedule.Next(time.Now())
+				}
+
+				txn, err := h.Queries.CreateRecurringTransaction(bgCtx, generated.CreateRecurringTransactionParams{
+					UserID:         chat.ID,
+					Type:           result.Type,
+					Amount:         result.Amount,
+					Category:       result.Category,
+					Description:    sql.NullString{String: result.Description, Valid: result.Description != ""},
+					CronExpression: *result.CronExpression,
+					NextRunAt:      nextRun,
+				})
+				if err != nil {
+					slog.Error("DB Insert Recurring Error", "err", err)
+					c.Bot().Send(chat, "❌ Lỗi lưu giao dịch định kỳ.")
+					continue
+				}
+
+				c.Bot().Send(chat, fmt.Sprintf("✅ **Ghi nhận lịch định kỳ:** [Mã LH: #%d]\nLịch: %s\nLoại: %s\nSố tiền: %d\nDanh mục: %s\nGhi chú: %s",
+					txn.ID, *result.CronExpression, txn.Type, txn.Amount, txn.Category, txn.Description.String))
+				continue
+			}
+
 			// Create new transaction
 			txn, err := h.Queries.CreateTransaction(bgCtx, generated.CreateTransactionParams{
 				UserID:      chat.ID,
@@ -151,6 +202,33 @@ func (h *BotHandler) HandleText(c tele.Context) error {
 
 			finalMsg := fmt.Sprintf("✅ **Ghi nhận thành công:** [Mã GD: #%d]\nNgày: %s\nLoại: %s\nSố tiền: %d\nDanh mục: %s\nGhi chú: %s",
 				txn.ID, txnDate.Format("02-01-2006"), txn.Type, txn.Amount, txn.Category, txn.Description.String)
+
+			// --- BUDGET ALERT WIRING ---
+			if result.Type == "expense" {
+				user, err := h.Queries.GetUser(bgCtx, chat.ID)
+				if err == nil && user.MonthlyBudgetLimit.Valid && user.MonthlyBudgetLimit.Int64 > 0 {
+					reports, _ := h.Queries.GetReportThisMonth(bgCtx, chat.ID)
+					var totalSpent int64 = 0
+					for _, r := range reports {
+						if r.Type == "expense" {
+							totalSpent = r.Total
+							break
+						}
+					}
+					
+					var triggeredThreshold int32 = -1
+					for _, threshold := range user.AlertThresholds {
+						if totalSpent >= (user.MonthlyBudgetLimit.Int64 * int64(threshold) / 100) {
+							if threshold > triggeredThreshold {
+								triggeredThreshold = threshold
+							}
+						}
+					}
+					if triggeredThreshold > -1 {
+						finalMsg += fmt.Sprintf("\n\n⚠️ **Cảnh báo ngập lề:** Bạn đã chi tiêu %d%% ngân sách tháng này!", triggeredThreshold)
+					}
+				}
+			}
 
 			// Attach Undo Keyboard
 			menu := &tele.ReplyMarkup{}

@@ -34,14 +34,19 @@ func sendTodayReport(c tele.Context, queries *generated.Queries) error {
 			chi += r.Total
 		}
 	}
-	return c.Send(fmt.Sprintf("📊 **Báo cáo hôm nay**\n---------------\nTổng Thu: %v\nTổng Chi: %v\n---------------\n💰 Số Dư: %v", thu, chi, thu-chi))
+	return c.Send(fmt.Sprintf("📊 **Báo cáo hôm nay**\n---------------\n📈 Tổng Thu: %s\n📉 Tổng Chi: %s\n---------------\n💰 Số Dư: %s", FormatVND(thu), FormatVND(chi), FormatVND(thu-chi)))
 }
 
 func sendMonthReport(c tele.Context, queries *generated.Queries) error {
-	reports, err := queries.GetReportThisMonth(context.Background(), c.Sender().ID)
+	ctx := context.Background()
+	userID := c.Sender().ID
+
+	reports, err := queries.GetReportThisMonth(ctx, userID)
 	if err != nil {
 		return c.Send("❌ Lỗi khi lấy báo cáo tháng này: " + err.Error())
 	}
+
+	user, _ := queries.GetUser(ctx, userID)
 	var thu, chi int64
 	for _, r := range reports {
 		if r.Type == "income" {
@@ -50,7 +55,21 @@ func sendMonthReport(c tele.Context, queries *generated.Queries) error {
 			chi += r.Total
 		}
 	}
-	return c.Send(fmt.Sprintf("📅 **Báo cáo tháng này**\n---------------\nTổng Thu: %v\nTổng Chi: %v\n---------------\n💰 Số Dư: %v", thu, chi, thu-chi))
+
+	res := "📅 **Báo cáo tháng này**\n---------------\n"
+	if user.MonthlyBudgetLimit.Valid && user.MonthlyBudgetLimit.Int64 > 0 {
+		res += fmt.Sprintf("🎯 Ngân sách: %s\n", FormatVND(user.MonthlyBudgetLimit.Int64))
+	}
+	res += fmt.Sprintf("📈 Tổng Thu: %s\n📉 Tổng Chi: %s\n---------------\n", FormatVND(thu), FormatVND(chi))
+	
+	if user.MonthlyBudgetLimit.Valid && user.MonthlyBudgetLimit.Int64 > 0 {
+		conLai := user.MonthlyBudgetLimit.Int64 - chi
+		res += fmt.Sprintf("💰 Còn lại từ ngân sách: %s", FormatVND(conLai))
+	} else {
+		res += fmt.Sprintf("💰 Số Dư: %s", FormatVND(thu-chi))
+	}
+
+	return c.Send(res)
 }
 
 func sendAllTimeReport(c tele.Context, queries *generated.Queries) error {
@@ -66,7 +85,7 @@ func sendAllTimeReport(c tele.Context, queries *generated.Queries) error {
 			chi += r.Total
 		}
 	}
-	return c.Send(fmt.Sprintf("📈 **Báo cáo TỔNG KẾT (Tất cả)**\n---------------\nTổng Thu: %v\nTổng Chi: %v\n---------------\n💰 Số Dư: %v", thu, chi, thu-chi))
+	return c.Send(fmt.Sprintf("📈 **Báo cáo TỔNG KẾT (Tất cả)**\n---------------\n📈 Tổng Thu: %s\n📉 Tổng Chi: %s\n---------------\n💰 Số Dư: %s", FormatVND(thu), FormatVND(chi), FormatVND(thu-chi)))
 }
 
 func sendDateReport(c tele.Context, queries *generated.Queries, targetDate time.Time) error {
@@ -85,7 +104,7 @@ func sendDateReport(c tele.Context, queries *generated.Queries, targetDate time.
 			chi += r.Total
 		}
 	}
-	return c.Send(fmt.Sprintf("📅 **Báo cáo Ngày %s**\n---------------\nTổng Thu: %v\nTổng Chi: %v\n---------------\n💰 Số Dư: %v", targetDate.Format("02-01-2006"), thu, chi, thu-chi))
+	return c.Send(fmt.Sprintf("📅 **Báo cáo Ngày %s**\n---------------\n📈 Tổng Thu: %s\n📉 Tổng Chi: %s\n---------------\n💰 Số Dư: %s", targetDate.Format("02-01-2006"), FormatVND(thu), FormatVND(chi), FormatVND(thu-chi)))
 }
 
 func sendTargetMonthReport(c tele.Context, queries *generated.Queries, month, year int32) error {
@@ -105,5 +124,5 @@ func sendTargetMonthReport(c tele.Context, queries *generated.Queries, month, ye
 			chi += r.Total
 		}
 	}
-	return c.Send(fmt.Sprintf("📅 **Báo cáo Tháng %d/%d**\n---------------\nTổng Thu: %v\nTổng Chi: %v\n---------------\n💰 Số Dư: %v", month, year, thu, chi, thu-chi))
+	return c.Send(fmt.Sprintf("📅 **Báo cáo Tháng %d/%d**\n---------------\n📈 Tổng Thu: %s\n📉 Tổng Chi: %s\n---------------\n💰 Số Dư: %s", month, year, FormatVND(thu), FormatVND(chi), FormatVND(thu-chi)))
 }

@@ -61,7 +61,7 @@ func processDueTransactions(queries *generated.Queries, bot *tele.Bot) {
 		user, _ := bot.ChatByID(txn.UserID)
 		if user != nil {
 			msg := fmt.Sprintf("🔔 Đã ghi nhận giao dịch định kỳ!\n📝 %s: %s\n💰 Loại: %s\n🏷 ID lưu tự động: %d",
-				txn.Category, txn.Description, txn.Type, inserted.ID)
+				txn.Category, txn.Description.String, txn.Type, inserted.ID)
 			bot.Send(user, msg)
 		}
 

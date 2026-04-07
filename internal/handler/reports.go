@@ -35,7 +35,11 @@ func sendTodayReport(c tele.Context, queries *generated.Queries) error {
 			chi += r.Total
 		}
 	}
-	return c.Send(fmt.Sprintf("📊 **Báo cáo hôm nay**\n---------------\n📈 Tổng Thu: %s\n📉 Tổng Chi: %s\n---------------\n💰 Số Dư: %s", utils.FormatVND(thu), utils.FormatVND(chi), utils.FormatVND(thu-chi)))
+	menu := &tele.ReplyMarkup{}
+	btn := menu.Data("📝 Xem chi tiết", "rep_det", "dt:"+time.Now().In(utils.Location).Format("2006-01-02")+":0")
+	menu.Inline(menu.Row(btn))
+	
+	return c.Send(fmt.Sprintf("📊 **Báo cáo hôm nay**\n---------------\n📈 Tổng Thu: %s\n📉 Tổng Chi: %s\n---------------\n💰 Số Dư: %s", utils.FormatVND(thu), utils.FormatVND(chi), utils.FormatVND(thu-chi)), menu)
 }
 
 func sendMonthReport(c tele.Context, queries *generated.Queries) error {
@@ -70,7 +74,11 @@ func sendMonthReport(c tele.Context, queries *generated.Queries) error {
 		res += fmt.Sprintf("💰 Số Dư: %s", utils.FormatVND(thu-chi))
 	}
 
-	return c.Send(res)
+	menu := &tele.ReplyMarkup{}
+	btn := menu.Data("📝 Xem chi tiết", "rep_det", "mo:"+time.Now().In(utils.Location).Format("01-2006")+":0")
+	menu.Inline(menu.Row(btn))
+
+	return c.Send(res, menu)
 }
 
 func sendAllTimeReport(c tele.Context, queries *generated.Queries) error {
@@ -105,7 +113,11 @@ func sendDateReport(c tele.Context, queries *generated.Queries, targetDate time.
 			chi += r.Total
 		}
 	}
-	return c.Send(fmt.Sprintf("📅 **Báo cáo Ngày %s**\n---------------\n📈 Tổng Thu: %s\n📉 Tổng Chi: %s\n---------------\n💰 Số Dư: %s", targetDate.Format("02-01-2006"), utils.FormatVND(thu), utils.FormatVND(chi), utils.FormatVND(thu-chi)))
+	menu := &tele.ReplyMarkup{}
+	btn := menu.Data("📝 Xem chi tiết", "rep_det", "dt:"+targetDate.Format("2006-01-02")+":0")
+	menu.Inline(menu.Row(btn))
+
+	return c.Send(fmt.Sprintf("📅 **Báo cáo Ngày %s**\n---------------\n📈 Tổng Thu: %s\n📉 Tổng Chi: %s\n---------------\n💰 Số Dư: %s", targetDate.Format("02-01-2006"), utils.FormatVND(thu), utils.FormatVND(chi), utils.FormatVND(thu-chi)), menu)
 }
 
 func sendTargetMonthReport(c tele.Context, queries *generated.Queries, month, year int32) error {
@@ -125,5 +137,9 @@ func sendTargetMonthReport(c tele.Context, queries *generated.Queries, month, ye
 			chi += r.Total
 		}
 	}
-	return c.Send(fmt.Sprintf("📅 **Báo cáo Tháng %d/%d**\n---------------\n📈 Tổng Thu: %s\n📉 Tổng Chi: %s\n---------------\n💰 Số Dư: %s", month, year, utils.FormatVND(thu), utils.FormatVND(chi), utils.FormatVND(thu-chi)))
+	menu := &tele.ReplyMarkup{}
+	btn := menu.Data("📝 Xem chi tiết", "rep_det", fmt.Sprintf("mo:%02d-%d:0", month, year))
+	menu.Inline(menu.Row(btn))
+
+	return c.Send(fmt.Sprintf("📅 **Báo cáo Tháng %d/%d**\n---------------\n📈 Tổng Thu: %s\n📉 Tổng Chi: %s\n---------------\n💰 Số Dư: %s", month, year, utils.FormatVND(thu), utils.FormatVND(chi), utils.FormatVND(thu-chi)), menu)
 }

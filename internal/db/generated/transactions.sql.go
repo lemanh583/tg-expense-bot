@@ -62,6 +62,50 @@ func (q *Queries) DeleteTransaction(ctx context.Context, arg DeleteTransactionPa
 	return err
 }
 
+const getDailySummaryByMonth = `-- name: GetDailySummaryByMonth :many
+SELECT DATE(txn_date AT TIME ZONE 'Asia/Ho_Chi_Minh')::date as txn_date, type, COALESCE(SUM(amount), 0)::BIGINT as total
+FROM transactions
+WHERE user_id = $1
+  AND EXTRACT(MONTH FROM txn_date AT TIME ZONE 'Asia/Ho_Chi_Minh') = $2::int
+  AND EXTRACT(YEAR FROM txn_date AT TIME ZONE 'Asia/Ho_Chi_Minh') = $3::int
+GROUP BY DATE(txn_date AT TIME ZONE 'Asia/Ho_Chi_Minh'), type
+`
+
+type GetDailySummaryByMonthParams struct {
+	UserID  int64 `json:"user_id"`
+	Column2 int32 `json:"column_2"`
+	Column3 int32 `json:"column_3"`
+}
+
+type GetDailySummaryByMonthRow struct {
+	TxnDate time.Time `json:"txn_date"`
+	Type    string    `json:"type"`
+	Total   int64     `json:"total"`
+}
+
+func (q *Queries) GetDailySummaryByMonth(ctx context.Context, arg GetDailySummaryByMonthParams) ([]GetDailySummaryByMonthRow, error) {
+	rows, err := q.db.QueryContext(ctx, getDailySummaryByMonth, arg.UserID, arg.Column2, arg.Column3)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetDailySummaryByMonthRow
+	for rows.Next() {
+		var i GetDailySummaryByMonthRow
+		if err := rows.Scan(&i.TxnDate, &i.Type, &i.Total); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getLastTransaction = `-- name: GetLastTransaction :one
 SELECT id, user_id, amount, category, description, txn_date, type, created_at FROM transactions WHERE user_id = $1 ORDER BY txn_date DESC, id DESC LIMIT 1
 `
@@ -261,6 +305,113 @@ func (q *Queries) GetReportToday(ctx context.Context, userID int64) ([]GetReport
 	for rows.Next() {
 		var i GetReportTodayRow
 		if err := rows.Scan(&i.Type, &i.Total); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getTransactionsByDate = `-- name: GetTransactionsByDate :many
+SELECT id, user_id, amount, category, description, txn_date, type, created_at FROM transactions
+WHERE user_id = $1
+  AND DATE(txn_date AT TIME ZONE 'Asia/Ho_Chi_Minh') = $2::date
+ORDER BY txn_date DESC
+LIMIT $3 OFFSET $4
+`
+
+type GetTransactionsByDateParams struct {
+	UserID  int64     `json:"user_id"`
+	Column2 time.Time `json:"column_2"`
+	Limit   int32     `json:"limit"`
+	Offset  int32     `json:"offset"`
+}
+
+func (q *Queries) GetTransactionsByDate(ctx context.Context, arg GetTransactionsByDateParams) ([]Transaction, error) {
+	rows, err := q.db.QueryContext(ctx, getTransactionsByDate,
+		arg.UserID,
+		arg.Column2,
+		arg.Limit,
+		arg.Offset,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Transaction
+	for rows.Next() {
+		var i Transaction
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Amount,
+			&i.Category,
+			&i.Description,
+			&i.TxnDate,
+			&i.Type,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getTransactionsByMonth = `-- name: GetTransactionsByMonth :many
+SELECT id, user_id, amount, category, description, txn_date, type, created_at FROM transactions
+WHERE user_id = $1
+  AND EXTRACT(MONTH FROM txn_date AT TIME ZONE 'Asia/Ho_Chi_Minh') = $2::int
+  AND EXTRACT(YEAR FROM txn_date AT TIME ZONE 'Asia/Ho_Chi_Minh') = $3::int
+ORDER BY txn_date DESC
+LIMIT $4 OFFSET $5
+`
+
+type GetTransactionsByMonthParams struct {
+	UserID  int64 `json:"user_id"`
+	Column2 int32 `json:"column_2"`
+	Column3 int32 `json:"column_3"`
+	Limit   int32 `json:"limit"`
+	Offset  int32 `json:"offset"`
+}
+
+func (q *Queries) GetTransactionsByMonth(ctx context.Context, arg GetTransactionsByMonthParams) ([]Transaction, error) {
+	rows, err := q.db.QueryContext(ctx, getTransactionsByMonth,
+		arg.UserID,
+		arg.Column2,
+		arg.Column3,
+		arg.Limit,
+		arg.Offset,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Transaction
+	for rows.Next() {
+		var i Transaction
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Amount,
+			&i.Category,
+			&i.Description,
+			&i.TxnDate,
+			&i.Type,
+			&i.CreatedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

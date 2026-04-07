@@ -1,9 +1,21 @@
 package utils
 
+import "time"
+
 const (
 	TxnTypeIncome  = "income"
 	TxnTypeExpense = "expense"
 )
+
+var Location *time.Location
+
+func init() {
+	loc, err := time.LoadLocation("Asia/Ho_Chi_Minh")
+	if err != nil {
+		loc = time.FixedZone("Asia/Ho_Chi_Minh", 7*3600)
+	}
+	Location = loc
+}
 
 // TranslateType returns the Vietnamese translation of the database transaction type.
 func TranslateType(t string) string {

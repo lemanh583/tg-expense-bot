@@ -25,6 +25,7 @@ func RegisterRoutes(b *tele.Bot, h *BotHandler) {
 	// Webhook Text and Inline Handlers
 	b.Handle(tele.OnText, h.HandleText)
 	b.Handle("\fundo_txn", h.HandleUndoTransaction)
+	b.Handle("\frep_det", h.HandleReportDetailCallback)
 
 	// Set Command Menu
 	b.SetCommands([]tele.Command{

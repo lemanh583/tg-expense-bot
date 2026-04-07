@@ -53,3 +53,13 @@ All v1 requirements covered ✓
 
 Plans:
 - [ ] TBD (run /gsd-plan-phase 5 to break down)
+
+### Phase 6: Bổ sung xem chi tiết báo cáo theo ngày tháng, hiện chi tiết giao dịch
+
+**Goal:** [To be planned]
+**Requirements**: TBD
+**Depends on:** Phase 5
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 6 to break down)

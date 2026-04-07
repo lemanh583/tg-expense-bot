@@ -48,3 +48,26 @@ WHERE user_id = $1
   AND EXTRACT(MONTH FROM txn_date AT TIME ZONE 'Asia/Ho_Chi_Minh') = $2::int
   AND EXTRACT(YEAR FROM txn_date AT TIME ZONE 'Asia/Ho_Chi_Minh') = $3::int
 GROUP BY type;
+
+-- name: GetTransactionsByDate :many
+SELECT * FROM transactions
+WHERE user_id = $1
+  AND DATE(txn_date AT TIME ZONE 'Asia/Ho_Chi_Minh') = $2::date
+ORDER BY txn_date DESC
+LIMIT $3 OFFSET $4;
+
+-- name: GetTransactionsByMonth :many
+SELECT * FROM transactions
+WHERE user_id = $1
+  AND EXTRACT(MONTH FROM txn_date AT TIME ZONE 'Asia/Ho_Chi_Minh') = $2::int
+  AND EXTRACT(YEAR FROM txn_date AT TIME ZONE 'Asia/Ho_Chi_Minh') = $3::int
+ORDER BY txn_date DESC
+LIMIT $4 OFFSET $5;
+
+-- name: GetDailySummaryByMonth :many
+SELECT DATE(txn_date AT TIME ZONE 'Asia/Ho_Chi_Minh')::date as txn_date, type, COALESCE(SUM(amount), 0)::BIGINT as total
+FROM transactions
+WHERE user_id = $1
+  AND EXTRACT(MONTH FROM txn_date AT TIME ZONE 'Asia/Ho_Chi_Minh') = $2::int
+  AND EXTRACT(YEAR FROM txn_date AT TIME ZONE 'Asia/Ho_Chi_Minh') = $3::int
+GROUP BY DATE(txn_date AT TIME ZONE 'Asia/Ho_Chi_Minh'), type;

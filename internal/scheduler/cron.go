@@ -7,8 +7,10 @@ import (
 	"time"
 
 	"github.com/robfig/cron/v3"
-	"tg-expense-bot/internal/db/generated"
 	tele "gopkg.in/telebot.v3"
+
+	"tg-expense-bot/internal/db/generated"
+	"tg-expense-bot/internal/utils"
 )
 
 // StartJobRunner initializes and starts the recurring transaction scheduler.
@@ -61,7 +63,7 @@ func processDueTransactions(queries *generated.Queries, bot *tele.Bot) {
 		user, _ := bot.ChatByID(txn.UserID)
 		if user != nil {
 			msg := fmt.Sprintf("🔔 Đã ghi nhận giao dịch định kỳ!\n📝 %s: %s\n💰 Loại: %s\n🏷 ID lưu tự động: %d",
-				txn.Category, txn.Description.String, txn.Type, inserted.ID)
+				utils.TranslateCategory(txn.Category), txn.Description.String, utils.TranslateType(txn.Type), inserted.ID)
 			bot.Send(user, msg)
 		}
 

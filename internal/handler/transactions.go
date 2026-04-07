@@ -130,7 +130,7 @@ func (h *BotHandler) HandleText(c tele.Context) error {
 				}
 
 				finalMsg := fmt.Sprintf("✅ **Đã sửa thành công:** [Mã GD: #%d]\nNgày: %s\nLoại: %s\nSố tiền: %s\nDanh mục: %s\nGhi chú: %s",
-					txn.ID, txnDate.Format("02-01-2006"), utils.TranslateType(txn.Type), utils.FormatVND(txn.Amount), txn.Category, txn.Description.String)
+					txn.ID, txnDate.Format("02-01-2006"), utils.TranslateType(txn.Type), utils.FormatVND(txn.Amount), utils.TranslateCategory(txn.Category), txn.Description.String)
 				c.Bot().Send(chat, finalMsg)
 				continue
 			}
@@ -181,7 +181,7 @@ func (h *BotHandler) HandleText(c tele.Context) error {
 				}
 
 				c.Bot().Send(chat, fmt.Sprintf("✅ **Ghi nhận lịch định kỳ:** [Mã LH: #%d]\nLịch: %s\nLoại: %s\nSố tiền: %s\nDanh mục: %s\nGhi chú: %s",
-					txn.ID, *result.CronExpression, utils.TranslateType(txn.Type), utils.FormatVND(txn.Amount), txn.Category, txn.Description.String))
+					txn.ID, *result.CronExpression, utils.TranslateType(txn.Type), utils.FormatVND(txn.Amount), utils.TranslateCategory(txn.Category), txn.Description.String))
 				continue
 			}
 
@@ -202,7 +202,7 @@ func (h *BotHandler) HandleText(c tele.Context) error {
 			}
 
 			finalMsg := fmt.Sprintf("✅ **Ghi nhận thành công:** [Mã GD: #%d]\nNgày: %s\nLoại: %s\nSố tiền: %s\nDanh mục: %s\nGhi chú: %s",
-				txn.ID, txnDate.Format("02-01-2006"), utils.TranslateType(txn.Type), utils.FormatVND(txn.Amount), txn.Category, txn.Description.String)
+				txn.ID, txnDate.Format("02-01-2006"), utils.TranslateType(txn.Type), utils.FormatVND(txn.Amount), utils.TranslateCategory(txn.Category), txn.Description.String)
 
 			// --- BUDGET ALERT WIRING ---
 			if result.Type == utils.TxnTypeExpense {

@@ -75,7 +75,7 @@ Analyze the following user input and extract a JSON ARRAY of transactions. ALWAY
     "date": "YYYY-MM-DD",
     "type": "income" or "expense",
     "amount": <number>,
-    "category": "<tên danh mục bằng Tiếng Việt, ví dụ: Ăn uống, Giải trí, Lương>",
+    "category": "<english_category_name (e.g., food, housing, transport, utilities, entertainment, salary)>",
     "description": "<short description>",
     "budget_limit": <number or null>,
     "cron_expression": "<cron string or null>"

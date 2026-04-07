@@ -43,3 +43,13 @@ All v1 requirements covered ✓
 1. Incoming text ends up physically inserting a validated row in the `transactions` PG table.
 2. The user sees a confirmation summary of what was saved.
 3. User types "báo cáo hôm nay" and sees appropriate summaries based on DB state.
+
+### Phase 5: Budgeting and Recurring Reminders
+
+**Goal:** [To be planned]
+**Requirements**: TBD
+**Depends on:** Phase 4
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 5 to break down)

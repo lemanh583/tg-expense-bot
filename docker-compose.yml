@@ -1,0 +1,43 @@
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: tg-expense-db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-appuser}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-secret}
+      POSTGRES_DB: ${POSTGRES_DB:-expense_tracking}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-appuser} -d ${POSTGRES_DB:-expense_tracking}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  gpt4free:
+    image: xtekky/gpt4free:latest
+    container_name: tg-expense-gpt4free
+    ports:
+      - "1337:1337"
+    restart: always
+
+  api:
+    build: .
+    container_name: tg-expense-api
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+      DB_URL: postgres://${POSTGRES_USER:-appuser}:${POSTGRES_PASSWORD:-secret}@db:5432/${POSTGRES_DB:-expense_tracking}?sslmode=disable
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+      gpt4free:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  pgdata:

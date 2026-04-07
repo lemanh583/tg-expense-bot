@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"database/sql"
 	"log/slog"
 	"net/http"
 	"os"
@@ -8,12 +10,16 @@ import (
 
 	"github.com/gin-gonic/gin"
 	tele "gopkg.in/telebot.v3"
+
+	"tg-expense-bot/internal/db"
+	"tg-expense-bot/internal/db/generated"
 )
 
 func main() {
 	// 1. Setup structured logging
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	slog.SetDefault(logger)
+	ctx := context.Background()
 
 	// 2. Read Configuration
 	appEnv := os.Getenv("APP_ENV")
@@ -25,8 +31,24 @@ func main() {
 		slog.Error("TELEGRAM_BOT_TOKEN is not set")
 		os.Exit(1)
 	}
+	dbURL := os.Getenv("DB_URL")
+	if dbURL == "" {
+		slog.Error("DB_URL is not set")
+		os.Exit(1)
+	}
 
-	// 3. Create Bot instance
+	// 3. Connect to Database
+	pool, err := db.Connect(ctx, dbURL)
+	if err != nil {
+		slog.Error("Database connection failed", "error", err)
+		os.Exit(1)
+	}
+	defer pool.Close()
+	slog.Info("Connected to PostgreSQL database successfully")
+
+	queries := generated.New(pool)
+
+	// 4. Create Bot instance
 	pref := tele.Settings{
 		Token: botToken,
 	}
@@ -37,12 +59,36 @@ func main() {
 		os.Exit(1)
 	}
 
-	// Demo handler
-	b.Handle("/start", func(c tele.Context) error {
-		return c.Send("Expense Bot is running!")
+	// 5. Middleware: Auto-register user (Requirement DATA-02)
+	b.Use(func(next tele.HandlerFunc) tele.HandlerFunc {
+		return func(c tele.Context) error {
+			sender := c.Sender()
+			if sender != nil {
+				username := sender.Username
+				if username == "" {
+					username = sender.FirstName // fallback if no username
+				}
+
+				// Create user if not exists
+				_, err := queries.CreateUser(context.Background(), generated.CreateUserParams{
+					TelegramID: sender.ID,
+					Username:   sql.NullString{String: username, Valid: true},
+				})
+				if err != nil {
+					slog.Error("Failed to register user", "telegram_id", sender.ID, "error", err)
+					// We continue anyway so the bot is resilient, but log it.
+				}
+			}
+			return next(c)
+		}
 	})
 
-	// 4. Mode Selection
+	// Demo handler
+	b.Handle("/start", func(c tele.Context) error {
+		return c.Send("Expense Bot is running! Database integration OK.")
+	})
+
+	// 6. Mode Selection
 	if appEnv == "local" {
 		slog.Info("Starting bot in local polling mode")
 		b.Poller = &tele.LongPoller{Timeout: 10 * time.Second}

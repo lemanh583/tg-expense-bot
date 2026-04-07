@@ -38,7 +38,7 @@ GROUP BY type;
 SELECT type, COALESCE(SUM(amount), 0)::BIGINT as total
 FROM transactions
 WHERE user_id = $1
-  AND DATE(txn_date AT TIME ZONE 'Asia/Ho_Chi_Minh') = DATE($2::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')
+  AND DATE(txn_date AT TIME ZONE 'Asia/Ho_Chi_Minh') = $2::date
 GROUP BY type;
 
 -- name: GetReportByMonth :many

@@ -27,6 +27,7 @@ services:
     build: .
     container_name: tg-expense-api
     environment:
+      TZ: Asia/Ho_Chi_Minh
       APP_ENV: ${APP_ENV:-local}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
       DB_URL: postgres://${POSTGRES_USER:-appuser}:${POSTGRES_PASSWORD:-secret}@db:5432/${POSTGRES_DB:-expense_tracking}?sslmode=disable

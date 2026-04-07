@@ -14,6 +14,7 @@ import (
 	tele "gopkg.in/telebot.v3"
 
 	"tg-expense-bot/internal/db/generated"
+	"tg-expense-bot/internal/utils"
 )
 
 var (
@@ -88,7 +89,7 @@ func (h *BotHandler) HandleText(c tele.Context) error {
 
 		for _, result := range results {
 			// Validate type constraints just in case
-			if result.Type != "income" && result.Type != "expense" {
+			if result.Type != utils.TxnTypeIncome && result.Type != utils.TxnTypeExpense {
 				c.Bot().Send(chat, "❌ Không nhận dạng được loại giao dịch (Chi hay Thu).")
 				continue
 			}
@@ -128,8 +129,8 @@ func (h *BotHandler) HandleText(c tele.Context) error {
 					continue
 				}
 
-				finalMsg := fmt.Sprintf("✅ **Đã sửa thành công:** [Mã GD: #%d]\nNgày: %s\nLoại: %s\nSố tiền: %d\nDanh mục: %s\nGhi chú: %s",
-					txn.ID, txnDate.Format("02-01-2006"), txn.Type, txn.Amount, txn.Category, txn.Description.String)
+				finalMsg := fmt.Sprintf("✅ **Đã sửa thành công:** [Mã GD: #%d]\nNgày: %s\nLoại: %s\nSố tiền: %s\nDanh mục: %s\nGhi chú: %s",
+					txn.ID, txnDate.Format("02-01-2006"), utils.TranslateType(txn.Type), utils.FormatVND(txn.Amount), txn.Category, txn.Description.String)
 				c.Bot().Send(chat, finalMsg)
 				continue
 			}
@@ -149,7 +150,7 @@ func (h *BotHandler) HandleText(c tele.Context) error {
 					c.Bot().Send(chat, "❌ Lỗi khi thiết lập ngân sách.")
 					continue
 				}
-				c.Bot().Send(chat, fmt.Sprintf("✅ **Đã đặt ngân sách thành công:** %d", *result.BudgetLimit))
+				c.Bot().Send(chat, fmt.Sprintf("✅ **Đã đặt ngân sách thành công:** %s", utils.FormatVND(*result.BudgetLimit)))
 				continue
 			}
 
@@ -179,8 +180,8 @@ func (h *BotHandler) HandleText(c tele.Context) error {
 					continue
 				}
 
-				c.Bot().Send(chat, fmt.Sprintf("✅ **Ghi nhận lịch định kỳ:** [Mã LH: #%d]\nLịch: %s\nLoại: %s\nSố tiền: %d\nDanh mục: %s\nGhi chú: %s",
-					txn.ID, *result.CronExpression, txn.Type, txn.Amount, txn.Category, txn.Description.String))
+				c.Bot().Send(chat, fmt.Sprintf("✅ **Ghi nhận lịch định kỳ:** [Mã LH: #%d]\nLịch: %s\nLoại: %s\nSố tiền: %s\nDanh mục: %s\nGhi chú: %s",
+					txn.ID, *result.CronExpression, utils.TranslateType(txn.Type), utils.FormatVND(txn.Amount), txn.Category, txn.Description.String))
 				continue
 			}
 
@@ -200,17 +201,17 @@ func (h *BotHandler) HandleText(c tele.Context) error {
 				continue
 			}
 
-			finalMsg := fmt.Sprintf("✅ **Ghi nhận thành công:** [Mã GD: #%d]\nNgày: %s\nLoại: %s\nSố tiền: %d\nDanh mục: %s\nGhi chú: %s",
-				txn.ID, txnDate.Format("02-01-2006"), txn.Type, txn.Amount, txn.Category, txn.Description.String)
+			finalMsg := fmt.Sprintf("✅ **Ghi nhận thành công:** [Mã GD: #%d]\nNgày: %s\nLoại: %s\nSố tiền: %s\nDanh mục: %s\nGhi chú: %s",
+				txn.ID, txnDate.Format("02-01-2006"), utils.TranslateType(txn.Type), utils.FormatVND(txn.Amount), txn.Category, txn.Description.String)
 
 			// --- BUDGET ALERT WIRING ---
-			if result.Type == "expense" {
+			if result.Type == utils.TxnTypeExpense {
 				user, err := h.Queries.GetUser(bgCtx, chat.ID)
 				if err == nil && user.MonthlyBudgetLimit.Valid && user.MonthlyBudgetLimit.Int64 > 0 {
 					reports, _ := h.Queries.GetReportThisMonth(bgCtx, chat.ID)
 					var totalSpent int64 = 0
 					for _, r := range reports {
-						if r.Type == "expense" {
+						if r.Type == utils.TxnTypeExpense {
 							totalSpent = r.Total
 							break
 						}

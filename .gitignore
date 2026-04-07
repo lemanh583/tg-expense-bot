@@ -5,6 +5,7 @@
 # Binaries
 bot
 tg-expense-bot
+tmp_bot
 
 # Temp and OS
 .DS_Store

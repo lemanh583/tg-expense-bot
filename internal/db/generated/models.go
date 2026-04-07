@@ -9,6 +9,19 @@ import (
 	"time"
 )
 
+type RecurringTransaction struct {
+	ID             int64          `json:"id"`
+	UserID         int64          `json:"user_id"`
+	Type           string         `json:"type"`
+	Amount         int64          `json:"amount"`
+	Category       string         `json:"category"`
+	Description    sql.NullString `json:"description"`
+	CronExpression string         `json:"cron_expression"`
+	NextRunAt      time.Time      `json:"next_run_at"`
+	Status         string         `json:"status"`
+	CreatedAt      time.Time      `json:"created_at"`
+}
+
 type Transaction struct {
 	ID          int64          `json:"id"`
 	UserID      int64          `json:"user_id"`
@@ -21,8 +34,10 @@ type Transaction struct {
 }
 
 type User struct {
-	ID         int64          `json:"id"`
-	TelegramID int64          `json:"telegram_id"`
-	Username   sql.NullString `json:"username"`
-	CreatedAt  sql.NullTime   `json:"created_at"`
+	ID                 int64          `json:"id"`
+	TelegramID         int64          `json:"telegram_id"`
+	Username           sql.NullString `json:"username"`
+	CreatedAt          sql.NullTime   `json:"created_at"`
+	MonthlyBudgetLimit sql.NullInt64  `json:"monthly_budget_limit"`
+	AlertThresholds    []int32        `json:"alert_thresholds"`
 }

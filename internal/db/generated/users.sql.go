@@ -8,6 +8,8 @@ package generated
 import (
 	"context"
 	"database/sql"
+
+	"github.com/lib/pq"
 )
 
 const createUser = `-- name: CreateUser :one
@@ -17,7 +19,7 @@ INSERT INTO users (
   $1, $2
 )
 ON CONFLICT (telegram_id) DO NOTHING
-RETURNING id, telegram_id, username, created_at
+RETURNING id, telegram_id, username, created_at, monthly_budget_limit, alert_thresholds
 `
 
 type CreateUserParams struct {
@@ -33,12 +35,14 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.TelegramID,
 		&i.Username,
 		&i.CreatedAt,
+		&i.MonthlyBudgetLimit,
+		pq.Array(&i.AlertThresholds),
 	)
 	return i, err
 }
 
 const getUser = `-- name: GetUser :one
-SELECT id, telegram_id, username, created_at FROM users
+SELECT id, telegram_id, username, created_at, monthly_budget_limit, alert_thresholds FROM users
 WHERE telegram_id = $1 LIMIT 1
 `
 
@@ -50,6 +54,8 @@ func (q *Queries) GetUser(ctx context.Context, telegramID int64) (User, error) {
 		&i.TelegramID,
 		&i.Username,
 		&i.CreatedAt,
+		&i.MonthlyBudgetLimit,
+		pq.Array(&i.AlertThresholds),
 	)
 	return i, err
 }

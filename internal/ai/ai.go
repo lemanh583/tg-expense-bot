@@ -12,13 +12,15 @@ import (
 
 // TransactionResult models the JSON requested from the AI.
 type TransactionResult struct {
-	Action      string `json:"action"` // "create" or "update"
-	TargetID    *int64 `json:"target_id,omitempty"`
-	Date        string `json:"date"`   // "YYYY-MM-DD"
-	Type        string `json:"type"`
-	Amount      int64  `json:"amount"`
-	Category    string `json:"category"`
-	Description string `json:"description"`
+	Action         string  `json:"action"` // "create", "update", "set_budget", "create_recurring"
+	TargetID       *int64  `json:"target_id,omitempty"`
+	Date           string  `json:"date"`   // "YYYY-MM-DD"
+	Type           string  `json:"type"`
+	Amount         int64   `json:"amount"`
+	Category       string  `json:"category"`
+	Description    string  `json:"description"`
+	BudgetLimit    *int64  `json:"budget_limit,omitempty"`
+	CronExpression *string `json:"cron_expression,omitempty"`
 }
 
 type AIClient struct {
@@ -60,19 +62,23 @@ Respond STRICTLY and ONLY in JSON format.
 Do NOT use markdown, and DO NOT add any conversational text before or after the JSON.
 
 If the user says words like "Sửa", "nhầm", want to fix something, they want to UPDATE their transaction. Check if they mention an explicit ID (e.g. "sửa mã 45"). If yes, set "target_id" to that ID. Set "action" to "update".
+If the user wants to set a budget limit (e.g., "đặt ngân sách", "đặt hạn mức", "ngân sách tháng này là 5 triệu"), set "action" to "set_budget" and put the numerical amount into "budget_limit".
+If the user wants to set a recurring reminder or recurring transaction (e.g., "nhắc tôi mỗi tháng", "đóng tiền nhà hàng tháng", "nhắc nộp tiền điện ngày mùng 5"), set "action" to "create_recurring" and set "cron_expression" representing their schedule (e.g. "0 9 5 * *" for 9AM on 5th of every month), along with "amount", "category". By default, make recurring tasks run at 09:00 AM.
 Otherwise, set "action" to "create".
 Convert relative textual days (hôm qua, mùng 2, etc.) referencing today's date (%s) to exact "YYYY-MM-DD" format. If no specific date is given, use "%s" (today).
 
 Analyze the following user input and extract a JSON ARRAY of transactions. ALWAYS return a JSON Array ` + "`[...]`" + ` even if there is only one transaction:
 [
   {
-    "action": "create" or "update",
+    "action": "create" or "update" or "set_budget" or "create_recurring",
     "target_id": <number or null>,
     "date": "YYYY-MM-DD",
     "type": "income" or "expense",
     "amount": <number>,
     "category": "<category_name>",
-    "description": "<short description>"
+    "description": "<short description>",
+    "budget_limit": <number or null>,
+    "cron_expression": "<cron string or null>"
   }
 ]
 

@@ -15,6 +15,7 @@ import (
 	"tg-expense-bot/internal/db"
 	"tg-expense-bot/internal/db/generated"
 	"tg-expense-bot/internal/handler"
+	"tg-expense-bot/internal/scheduler"
 )
 
 func main() {
@@ -92,6 +93,9 @@ func main() {
 		AI:      aiClient,
 	}
 	handler.RegisterRoutes(b, botHandler)
+
+	// 7.5 Start Background Cron Scheduler
+	scheduler.StartJobRunner(queries, b)
 
 	// 8. Mode Selection
 	if appEnv == "local" {

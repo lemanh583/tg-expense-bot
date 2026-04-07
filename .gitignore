@@ -1,0 +1,17 @@
+# Env fields
+.env
+.env.*
+
+# Binaries
+bot
+tg-expense-bot
+
+# Temp and OS
+.DS_Store
+*.tmp
+*.log
+
+# GSD Workspaces/Rules
+.planning/
+.agents/
+.gsd_rules/

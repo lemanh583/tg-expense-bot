@@ -7,7 +7,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-secret}
       POSTGRES_DB: ${POSTGRES_DB:-expense_tracking}
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -17,10 +17,10 @@ services:
       retries: 5
 
   gpt4free:
-    image: xtekky/gpt4free:latest
+    image: hlohaus789/g4f:latest
     container_name: tg-expense-gpt4free
     ports:
-      - "1337:1337"
+      - "1337:8080"
     restart: always
 
   api:
@@ -30,6 +30,8 @@ services:
       APP_ENV: ${APP_ENV:-local}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
       DB_URL: postgres://${POSTGRES_USER:-appuser}:${POSTGRES_PASSWORD:-secret}@db:5432/${POSTGRES_DB:-expense_tracking}?sslmode=disable
+      AI_URL: ${AI_URL:-http://gpt4free:8080/v1}
+      AI_MODEL: ${AI_MODEL:-gpt-4}
     ports:
       - "8080:8080"
     depends_on:

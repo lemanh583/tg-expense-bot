@@ -3,12 +3,9 @@ package main
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
-	"regexp"
-	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -17,6 +14,7 @@ import (
 	"tg-expense-bot/internal/ai"
 	"tg-expense-bot/internal/db"
 	"tg-expense-bot/internal/db/generated"
+	"tg-expense-bot/internal/handler"
 )
 
 func main() {
@@ -85,141 +83,17 @@ func main() {
 		}
 	})
 
-	// Initialize AI Client
+	// 6. Initialize AI Client
 	aiClient := ai.NewAIClient()
 
-	// Intent Router regex
-	reportTodayRe := regexp.MustCompile(`(?i)^báo cáo hôm nay`)
-	reportMonthRe := regexp.MustCompile(`(?i)^báo cáo tháng này`)
+	// 7. Initialize Bot Controller Layer
+	botHandler := &handler.BotHandler{
+		Queries: queries,
+		AI:      aiClient,
+	}
+	handler.RegisterRoutes(b, botHandler)
 
-	// Handle Text Inputs for AI Parsing & Reporting
-	b.Handle(tele.OnText, func(c tele.Context) error {
-		text := c.Text()
-
-		// Intent: Report Today
-		if reportTodayRe.MatchString(text) {
-			reports, err := queries.GetReportToday(context.Background(), c.Sender().ID)
-			if err != nil {
-				return c.Send("❌ Lỗi khi lấy báo cáo hôm nay: " + err.Error())
-			}
-			var thu, chi int64
-			for _, r := range reports {
-				if r.Type == "income" {
-					thu += r.Total
-				} else if r.Type == "expense" {
-					chi += r.Total
-				}
-			}
-			return c.Send(fmt.Sprintf("📊 **Báo cáo hôm nay**\n---------------\nTổng Thu: %v\nTổng Chi: %v\n---------------\n💰 Số Dư: %v", thu, chi, thu-chi))
-		}
-
-		// Intent: Report This Month
-		if reportMonthRe.MatchString(text) {
-			reports, err := queries.GetReportThisMonth(context.Background(), c.Sender().ID)
-			if err != nil {
-				return c.Send("❌ Lỗi khi lấy báo cáo tháng này: " + err.Error())
-			}
-			var thu, chi int64
-			for _, r := range reports {
-				if r.Type == "income" {
-					thu += r.Total
-				} else if r.Type == "expense" {
-					chi += r.Total
-				}
-			}
-			return c.Send(fmt.Sprintf("📅 **Báo cáo tháng này**\n---------------\nTổng Thu: %v\nTổng Chi: %v\n---------------\n💰 Số Dư: %v", thu, chi, thu-chi))
-		}
-
-		// Intent: Record Transaction via AI
-		loadingMsg, err := b.Send(c.Sender(), "⏳ Đang phân tích dữ liệu...")
-		if err != nil {
-			slog.Error("Failed to send loading message", "err", err)
-		}
-
-		go func(chat *tele.User, userText string, msgToEdit *tele.Message) {
-			bgCtx := context.Background()
-			result, err := aiClient.ParseTransactionText(bgCtx, userText)
-
-			if err != nil {
-				slog.Error("AI Parse Error", "err", err)
-				if msgToEdit != nil {
-					b.Edit(msgToEdit, "❌ AI Từ chối xử lý: Không nhận dạng được cấu trúc tài chính.")
-				} else {
-					b.Send(chat, "❌ AI Từ chối xử lý: Không nhận dạng được cấu trúc tài chính.")
-				}
-				return
-			}
-
-			// Validate type constraints just in case
-			if result.Type != "income" && result.Type != "expense" {
-				b.Edit(msgToEdit, "❌ Không nhận dạng được loại giao dịch (Chi hay Thu).")
-				return
-			}
-
-			// Save to Postgres
-			txn, err := queries.CreateTransaction(bgCtx, generated.CreateTransactionParams{
-				UserID:      chat.ID,
-				Amount:      result.Amount,
-				Category:    result.Category,
-				Description: sql.NullString{String: result.Description, Valid: result.Description != ""},
-				Type:        result.Type,
-			})
-
-			if err != nil {
-				slog.Error("DB Insert Error", "err", err)
-				if msgToEdit != nil {
-					b.Edit(msgToEdit, "❌ Lỗi lưu giao dịch vào máy chủ PostgreSQL.")
-				}
-				return
-			}
-
-			finalMsg := fmt.Sprintf("✅ **Ghi nhận thành công:**\nLoại: %s\nSố tiền: %d\nDanh mục: %s\nGhi chú: %s",
-				txn.Type, txn.Amount, txn.Category, txn.Description.String)
-
-			// Attach Undo Keyboard
-			menu := &tele.ReplyMarkup{}
-			btnUndo := menu.Data("❌ Hủy giao dịch này", "undo_txn", fmt.Sprintf("%d", txn.ID))
-			menu.Inline(menu.Row(btnUndo))
-
-			if msgToEdit != nil {
-				b.Edit(msgToEdit, finalMsg, menu)
-			} else {
-				b.Send(chat, finalMsg, menu)
-			}
-		}(c.Sender(), text, loadingMsg)
-
-		return nil
-	})
-
-	// Callback Hook for Undo Button
-	b.Handle("\fundo_txn", func(c tele.Context) error {
-		txnIDStr := c.Data()
-		txnID, err := strconv.ParseInt(txnIDStr, 10, 64)
-		if err != nil {
-			return c.Respond(&tele.CallbackResponse{Text: "Lỗi ID giao dịch không hợp lệ."})
-		}
-
-		// Delete from DB strictly matching UserID for security
-		err = queries.DeleteTransaction(context.Background(), generated.DeleteTransactionParams{
-			ID:     txnID,
-			UserID: c.Sender().ID,
-		})
-
-		if err != nil {
-			slog.Error("Failed to delete transaction", "err", err)
-			return c.Respond(&tele.CallbackResponse{Text: "Không thể xóa giao dịch này."})
-		}
-
-		b.Edit(c.Message(), "🗑️ Giao dịch đã bị hủy bỏ thành công.")
-		return c.Respond(&tele.CallbackResponse{Text: "Đã hủy giao dịch."})
-	})
-
-	// Demo handler
-	b.Handle("/start", func(c tele.Context) error {
-		return c.Send("Expense Bot is running! Rất vui được hỗ trợ bạn thống kê chi tiêu.")
-	})
-
-	// 6. Mode Selection
+	// 8. Mode Selection
 	if appEnv == "local" {
 		slog.Info("Starting bot in local polling mode")
 		b.Poller = &tele.LongPoller{Timeout: 10 * time.Second}

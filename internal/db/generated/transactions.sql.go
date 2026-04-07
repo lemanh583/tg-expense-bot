@@ -8,11 +8,12 @@ package generated
 import (
 	"context"
 	"database/sql"
+	"time"
 )
 
 const createTransaction = `-- name: CreateTransaction :one
 INSERT INTO transactions (user_id, amount, category, description, txn_date, type)
-VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP, $5) RETURNING id, user_id, amount, category, description, txn_date, type, created_at
+VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, user_id, amount, category, description, txn_date, type, created_at
 `
 
 type CreateTransactionParams struct {
@@ -20,6 +21,7 @@ type CreateTransactionParams struct {
 	Amount      int64          `json:"amount"`
 	Category    string         `json:"category"`
 	Description sql.NullString `json:"description"`
+	TxnDate     time.Time      `json:"txn_date"`
 	Type        string         `json:"type"`
 }
 
@@ -29,6 +31,7 @@ func (q *Queries) CreateTransaction(ctx context.Context, arg CreateTransactionPa
 		arg.Amount,
 		arg.Category,
 		arg.Description,
+		arg.TxnDate,
 		arg.Type,
 	)
 	var i Transaction
@@ -57,6 +60,145 @@ type DeleteTransactionParams struct {
 func (q *Queries) DeleteTransaction(ctx context.Context, arg DeleteTransactionParams) error {
 	_, err := q.db.ExecContext(ctx, deleteTransaction, arg.ID, arg.UserID)
 	return err
+}
+
+const getLastTransaction = `-- name: GetLastTransaction :one
+SELECT id, user_id, amount, category, description, txn_date, type, created_at FROM transactions WHERE user_id = $1 ORDER BY txn_date DESC, id DESC LIMIT 1
+`
+
+func (q *Queries) GetLastTransaction(ctx context.Context, userID int64) (Transaction, error) {
+	row := q.db.QueryRowContext(ctx, getLastTransaction, userID)
+	var i Transaction
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Amount,
+		&i.Category,
+		&i.Description,
+		&i.TxnDate,
+		&i.Type,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getReportAllTime = `-- name: GetReportAllTime :many
+SELECT type, COALESCE(SUM(amount), 0)::BIGINT as total
+FROM transactions
+WHERE user_id = $1
+GROUP BY type
+`
+
+type GetReportAllTimeRow struct {
+	Type  string `json:"type"`
+	Total int64  `json:"total"`
+}
+
+func (q *Queries) GetReportAllTime(ctx context.Context, userID int64) ([]GetReportAllTimeRow, error) {
+	rows, err := q.db.QueryContext(ctx, getReportAllTime, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetReportAllTimeRow
+	for rows.Next() {
+		var i GetReportAllTimeRow
+		if err := rows.Scan(&i.Type, &i.Total); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getReportByDate = `-- name: GetReportByDate :many
+SELECT type, COALESCE(SUM(amount), 0)::BIGINT as total
+FROM transactions
+WHERE user_id = $1
+  AND DATE(txn_date AT TIME ZONE 'Asia/Ho_Chi_Minh') = DATE($2::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')
+GROUP BY type
+`
+
+type GetReportByDateParams struct {
+	UserID  int64     `json:"user_id"`
+	Column2 time.Time `json:"column_2"`
+}
+
+type GetReportByDateRow struct {
+	Type  string `json:"type"`
+	Total int64  `json:"total"`
+}
+
+func (q *Queries) GetReportByDate(ctx context.Context, arg GetReportByDateParams) ([]GetReportByDateRow, error) {
+	rows, err := q.db.QueryContext(ctx, getReportByDate, arg.UserID, arg.Column2)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetReportByDateRow
+	for rows.Next() {
+		var i GetReportByDateRow
+		if err := rows.Scan(&i.Type, &i.Total); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getReportByMonth = `-- name: GetReportByMonth :many
+SELECT type, COALESCE(SUM(amount), 0)::BIGINT as total
+FROM transactions
+WHERE user_id = $1
+  AND EXTRACT(MONTH FROM txn_date AT TIME ZONE 'Asia/Ho_Chi_Minh') = $2::int
+  AND EXTRACT(YEAR FROM txn_date AT TIME ZONE 'Asia/Ho_Chi_Minh') = $3::int
+GROUP BY type
+`
+
+type GetReportByMonthParams struct {
+	UserID  int64 `json:"user_id"`
+	Column2 int32 `json:"column_2"`
+	Column3 int32 `json:"column_3"`
+}
+
+type GetReportByMonthRow struct {
+	Type  string `json:"type"`
+	Total int64  `json:"total"`
+}
+
+func (q *Queries) GetReportByMonth(ctx context.Context, arg GetReportByMonthParams) ([]GetReportByMonthRow, error) {
+	rows, err := q.db.QueryContext(ctx, getReportByMonth, arg.UserID, arg.Column2, arg.Column3)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetReportByMonthRow
+	for rows.Next() {
+		var i GetReportByMonthRow
+		if err := rows.Scan(&i.Type, &i.Total); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getReportThisMonth = `-- name: GetReportThisMonth :many
@@ -130,4 +272,44 @@ func (q *Queries) GetReportToday(ctx context.Context, userID int64) ([]GetReport
 		return nil, err
 	}
 	return items, nil
+}
+
+const updateTransaction = `-- name: UpdateTransaction :one
+UPDATE transactions 
+SET amount = $2, category = $3, description = $4, txn_date = $5, type = $6
+WHERE id = $1 AND user_id = $7 RETURNING id, user_id, amount, category, description, txn_date, type, created_at
+`
+
+type UpdateTransactionParams struct {
+	ID          int64          `json:"id"`
+	Amount      int64          `json:"amount"`
+	Category    string         `json:"category"`
+	Description sql.NullString `json:"description"`
+	TxnDate     time.Time      `json:"txn_date"`
+	Type        string         `json:"type"`
+	UserID      int64          `json:"user_id"`
+}
+
+func (q *Queries) UpdateTransaction(ctx context.Context, arg UpdateTransactionParams) (Transaction, error) {
+	row := q.db.QueryRowContext(ctx, updateTransaction,
+		arg.ID,
+		arg.Amount,
+		arg.Category,
+		arg.Description,
+		arg.TxnDate,
+		arg.Type,
+		arg.UserID,
+	)
+	var i Transaction
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Amount,
+		&i.Category,
+		&i.Description,
+		&i.TxnDate,
+		&i.Type,
+		&i.CreatedAt,
+	)
+	return i, err
 }

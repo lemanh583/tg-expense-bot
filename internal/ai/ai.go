@@ -5,12 +5,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/sashabaranov/go-openai"
 )
 
 // TransactionResult models the JSON requested from the AI.
 type TransactionResult struct {
+	Action      string `json:"action"` // "create" or "update"
+	TargetID    *int64 `json:"target_id,omitempty"`
+	Date        string `json:"date"`   // "YYYY-MM-DD"
 	Type        string `json:"type"`
 	Amount      int64  `json:"amount"`
 	Category    string `json:"category"`
@@ -48,16 +52,31 @@ func NewAIClient() *AIClient {
 }
 
 // ParseTransactionText talks to the local LLM and decodes into structurally sound result.
-func (a *AIClient) ParseTransactionText(ctx context.Context, text string) (*TransactionResult, error) {
-	systemPrompt := `You are a financial assistant. Respond STRICTLY in JSON format.
-Do NOT use markdown blocks or conversational text.
-Required structure:
-{
-  "type": "income" or "expense",
-  "amount": <number>,
-  "category": "<category_name>",
-  "description": "<short description>"
-}`
+func (a *AIClient) ParseTransactionText(ctx context.Context, text string) ([]TransactionResult, error) {
+	currentDate := time.Now().Format("2006-01-02")
+	systemPrompt := fmt.Sprintf(`You are a financial assistant extracting transaction data. 
+Today's date is %s.
+Respond STRICTLY and ONLY in JSON format.
+Do NOT use markdown, and DO NOT add any conversational text before or after the JSON.
+
+If the user says words like "Sửa", "nhầm", want to fix something, they want to UPDATE their transaction. Check if they mention an explicit ID (e.g. "sửa mã 45"). If yes, set "target_id" to that ID. Set "action" to "update".
+Otherwise, set "action" to "create".
+Convert relative textual days (hôm qua, mùng 2, etc.) referencing today's date (%s) to exact "YYYY-MM-DD" format. If no specific date is given, use "%s" (today).
+
+Analyze the following user input and extract a JSON ARRAY of transactions. ALWAYS return a JSON Array ` + "`[...]`" + ` even if there is only one transaction:
+[
+  {
+    "action": "create" or "update",
+    "target_id": <number or null>,
+    "date": "YYYY-MM-DD",
+    "type": "income" or "expense",
+    "amount": <number>,
+    "category": "<category_name>",
+    "description": "<short description>"
+  }
+]
+
+User input: `, currentDate, currentDate, currentDate)
 
 	resp, err := a.client.CreateChatCompletion(
 		ctx,
@@ -65,12 +84,8 @@ Required structure:
 			Model: a.model,
 			Messages: []openai.ChatCompletionMessage{
 				{
-					Role:    openai.ChatMessageRoleSystem,
-					Content: systemPrompt,
-				},
-				{
 					Role:    openai.ChatMessageRoleUser,
-					Content: text,
+					Content: systemPrompt + text,
 				},
 			},
 		},
@@ -85,12 +100,12 @@ Required structure:
 	}
 
 	rawContent := resp.Choices[0].Message.Content
-	cleanJSON := ExtractJSON(rawContent)
+	cleanJSON := ExtractJSONArray(rawContent)
 
-	var result TransactionResult
+	var result []TransactionResult
 	if err := json.Unmarshal([]byte(cleanJSON), &result); err != nil {
 		return nil, fmt.Errorf("failed to unmarshal JSON: %w", err)
 	}
 
-	return &result, nil
+	return result, nil
 }

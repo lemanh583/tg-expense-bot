@@ -1,0 +1,109 @@
+package handler
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	tele "gopkg.in/telebot.v3"
+
+	"tg-expense-bot/internal/db/generated"
+)
+
+// HandleTodayReport processes the /today shortcut
+func (h *BotHandler) HandleTodayReport(c tele.Context) error {
+	return sendTodayReport(c, h.Queries)
+}
+
+// HandleMonthReport processes the /month shortcut
+func (h *BotHandler) HandleMonthReport(c tele.Context) error {
+	return sendMonthReport(c, h.Queries)
+}
+
+// Extracted reporting helpers isolated from logic routing
+func sendTodayReport(c tele.Context, queries *generated.Queries) error {
+	reports, err := queries.GetReportToday(context.Background(), c.Sender().ID)
+	if err != nil {
+		return c.Send("❌ Lỗi khi lấy báo cáo hôm nay: " + err.Error())
+	}
+	var thu, chi int64
+	for _, r := range reports {
+		if r.Type == "income" {
+			thu += r.Total
+		} else if r.Type == "expense" {
+			chi += r.Total
+		}
+	}
+	return c.Send(fmt.Sprintf("📊 **Báo cáo hôm nay**\n---------------\nTổng Thu: %v\nTổng Chi: %v\n---------------\n💰 Số Dư: %v", thu, chi, thu-chi))
+}
+
+func sendMonthReport(c tele.Context, queries *generated.Queries) error {
+	reports, err := queries.GetReportThisMonth(context.Background(), c.Sender().ID)
+	if err != nil {
+		return c.Send("❌ Lỗi khi lấy báo cáo tháng này: " + err.Error())
+	}
+	var thu, chi int64
+	for _, r := range reports {
+		if r.Type == "income" {
+			thu += r.Total
+		} else if r.Type == "expense" {
+			chi += r.Total
+		}
+	}
+	return c.Send(fmt.Sprintf("📅 **Báo cáo tháng này**\n---------------\nTổng Thu: %v\nTổng Chi: %v\n---------------\n💰 Số Dư: %v", thu, chi, thu-chi))
+}
+
+func sendAllTimeReport(c tele.Context, queries *generated.Queries) error {
+	reports, err := queries.GetReportAllTime(context.Background(), c.Sender().ID)
+	if err != nil {
+		return c.Send("❌ Lỗi khi lấy báo cáo tổng: " + err.Error())
+	}
+	var thu, chi int64
+	for _, r := range reports {
+		if r.Type == "income" {
+			thu += r.Total
+		} else if r.Type == "expense" {
+			chi += r.Total
+		}
+	}
+	return c.Send(fmt.Sprintf("📈 **Báo cáo TỔNG KẾT (Tất cả)**\n---------------\nTổng Thu: %v\nTổng Chi: %v\n---------------\n💰 Số Dư: %v", thu, chi, thu-chi))
+}
+
+func sendDateReport(c tele.Context, queries *generated.Queries, targetDate time.Time) error {
+	reports, err := queries.GetReportByDate(context.Background(), generated.GetReportByDateParams{
+		UserID:  c.Sender().ID,
+		Column2: targetDate,
+	})
+	if err != nil {
+		return c.Send(fmt.Sprintf("❌ Lỗi khi lấy báo cáo ngày %s: %v", targetDate.Format("02/01"), err))
+	}
+	var thu, chi int64
+	for _, r := range reports {
+		if r.Type == "income" {
+			thu += r.Total
+		} else if r.Type == "expense" {
+			chi += r.Total
+		}
+	}
+	return c.Send(fmt.Sprintf("📅 **Báo cáo Ngày %s**\n---------------\nTổng Thu: %v\nTổng Chi: %v\n---------------\n💰 Số Dư: %v", targetDate.Format("02-01-2006"), thu, chi, thu-chi))
+}
+
+func sendTargetMonthReport(c tele.Context, queries *generated.Queries, month, year int32) error {
+	reports, err := queries.GetReportByMonth(context.Background(), generated.GetReportByMonthParams{
+		UserID:  c.Sender().ID,
+		Column2: month,
+		Column3: year,
+	})
+	if err != nil {
+		return c.Send(fmt.Sprintf("❌ Lỗi khi lấy báo cáo tháng %d/%d: %v", month, year, err))
+	}
+	var thu, chi int64
+	for _, r := range reports {
+		if r.Type == "income" {
+			thu += r.Total
+		} else if r.Type == "expense" {
+			chi += r.Total
+		}
+	}
+	return c.Send(fmt.Sprintf("📅 **Báo cáo Tháng %d/%d**\n---------------\nTổng Thu: %v\nTổng Chi: %v\n---------------\n💰 Số Dư: %v", month, year, thu, chi, thu-chi))
+}

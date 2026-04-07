@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 	tele "gopkg.in/telebot.v3"
 
+	"tg-expense-bot/internal/ai"
 	"tg-expense-bot/internal/db"
 	"tg-expense-bot/internal/db/generated"
 )
@@ -81,6 +83,43 @@ func main() {
 			}
 			return next(c)
 		}
+	})
+
+	// Initialize AI Client
+	aiClient := ai.NewAIClient()
+
+	// Handle Text Inputs for AI Parsing
+	b.Handle(tele.OnText, func(c tele.Context) error {
+		loadingMsg, err := b.Send(c.Sender(), "⏳ Đang phân tích dữ liệu...")
+		if err != nil {
+			slog.Error("Failed to send loading message", "err", err)
+		}
+
+		go func(chat *tele.User, text string, msgToEdit *tele.Message) {
+			bgCtx := context.Background()
+			result, err := aiClient.ParseTransactionText(bgCtx, text)
+			
+			if err != nil {
+				slog.Error("AI Parse Error", "err", err)
+				if msgToEdit != nil {
+					b.Edit(msgToEdit, "❌ AI Từ chối xử lý: Không nhận dạng được cấu trúc tài chính.")
+				} else {
+					b.Send(chat, "❌ AI Từ chối xử lý: Không nhận dạng được cấu trúc tài chính.")
+				}
+				return
+			}
+			
+			finalMsg := fmt.Sprintf("✅ **Nhận diện thành công:**\nLoại: %s\nSố tiền: %d\nDanh mục: %s\nGhi chú: %s",
+				result.Type, result.Amount, result.Category, result.Description)
+				
+			if msgToEdit != nil {
+				b.Edit(msgToEdit, finalMsg)
+			} else {
+				b.Send(chat, finalMsg)
+			}
+		}(c.Sender(), c.Text(), loadingMsg)
+
+		return nil
 	})
 
 	// Demo handler
